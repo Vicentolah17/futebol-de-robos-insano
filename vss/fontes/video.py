@@ -33,9 +33,9 @@ class FonteVideo(FonteComVisao):
 
     def __init__(
         self, geral: ConfigGeral, caminho: Path, tempo_real: bool = True,
-        robos: dict[int, ConfigRobo] | None = None,
+        robos: dict[int, ConfigRobo] | None = None, troca_estado: bool = False,
     ) -> None:
-        super().__init__(geral, robos)
+        super().__init__(geral, robos, troca_estado)
         self.caminho = Path(caminho)
         self.tempo_real = tempo_real
         self.cap: cv2.VideoCapture | None = None

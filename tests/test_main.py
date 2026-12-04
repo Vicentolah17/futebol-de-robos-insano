@@ -15,8 +15,10 @@ PASTA_CONFIG = Path(__file__).resolve().parent.parent / "config"
 @pytest.mark.parametrize(
     ("argv", "trecho"),
     [
-        (["--fonte", "camera", "--atuador", "serial"], "Atuador 'serial' ainda não implementado (Fase 4)"),
-        (["--atuador", "serial"], "Atuador 'serial' ainda não implementado (Fase 4)"),
+        (["--atuador", "serial"], "só funciona com a fonte 'camera'"),
+        (["--fonte", "sim", "--atuador", "serial"], "só funciona com a fonte 'camera'"),
+        (["--fonte", "video", "--video", "x.avi", "--atuador", "serial"], "só funciona com a fonte 'camera'"),
+        (["--fonte", "camera", "--atuador", "serial"], "serial.porta está vazia"),  # geral.yaml tem porta: null
         (["--fonte", "camera", "--atuador", "sim"], "só funciona com a fonte 'sim'"),
         (["--fonte", "video", "--atuador", "nenhum"], "precisa do arquivo: --video"),
         (["--video", "x.avi"], "--video só vale com --fonte video"),

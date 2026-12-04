@@ -8,11 +8,17 @@
 constexpr int PIN_UART_RX_TODO = -1;
 constexpr int PIN_UART_TX_TODO = -1;
 
-// TODO: informar o canal comum da rede ESP-NOW. Zero é sentinela e impede
+// TODO: informar o canal comum da rede ESP-NOW (1 a 13). Tem que ser o MESMO de
+// CANAL_ESPNOW_TODO em firmware/robo/robo.ino. Zero é sentinela e impede
 // inicializar/transmitir até o canal ser confirmado (canal 0 usa o atual).
 constexpr uint8_t CANAL_ESPNOW_TODO = 0;
 
 constexpr uint32_t BAUD_SERIAL = 115200;
+// Os avisos de erro saem pela MESMA USB que recebe os pacotes do PC, e o Python não
+// lê essa saída. Se a base imprimisse a cada pacote ruim (até 60 por segundo), a
+// escrita poderia bloquear o loop e passar do timeout de 100 ms dos robôs.
+// Por isso há no máximo um aviso por intervalo; o total de descartes vai junto.
+constexpr uint32_t INTERVALO_AVISO_MS = 1000;
 constexpr size_t TAM_MAX_ESPNOW = 250;  // compatível com ESP-NOW v1.0.
 constexpr size_t TAM_CABECALHO = 4;     // AA 55 seq n.
 constexpr size_t TAM_ITEM_ROBO = 3;     // id, velocidade esquerda, direita.
@@ -26,6 +32,18 @@ uint8_t pacote[TAM_MAX_ESPNOW];
 size_t bytes_pacote = 0;
 size_t tamanho_esperado = 0;
 bool radio_pronto = false;
+uint32_t problemas_total = 0;
+uint32_t ultimo_aviso_ms = 0;
+
+void avisar_problema(const char* motivo) {
+  ++problemas_total;
+  const uint32_t agora = millis();
+  if (agora - ultimo_aviso_ms >= INTERVALO_AVISO_MS) {
+    ultimo_aviso_ms = agora;
+    Serial.printf("%s (problemas desde o inicio: %lu)\n", motivo,
+                  static_cast<unsigned long>(problemas_total));
+  }
+}
 
 void reiniciar_parser() {
   bytes_pacote = 0;
@@ -63,13 +81,13 @@ bool payload_valido(size_t tamanho) {
 
 void repassar_pacote(size_t tamanho) {
   if (!payload_valido(tamanho)) {
-    Serial.println("Pacote serial invalido (contagem, IDs, velocidades ou checksum). Descartado.");
+    avisar_problema("Pacote serial invalido (contagem, IDs, velocidades ou checksum). Descartado.");
     return;
   }
 
   const esp_err_t resultado = esp_now_send(MAC_BROADCAST, pacote, tamanho);
   if (resultado != ESP_OK) {
-    Serial.printf("Falha ao enfileirar pacote ESP-NOW: %d\n", static_cast<int>(resultado));
+    avisar_problema("Falha ao enfileirar pacote ESP-NOW.");
   }
 }
 
@@ -104,7 +122,7 @@ void processar_byte(uint8_t byte_recebido) {
   if (bytes_pacote == TAM_CABECALHO) {
     const size_t quantidade = pacote[3];
     if (quantidade > MAX_ROBOS_PACOTE) {
-      Serial.println("Pacote serial excede o limite de tamanho ESP-NOW. Descartado.");
+      avisar_problema("Pacote serial excede o limite de tamanho ESP-NOW. Descartado.");
       reiniciar_parser();
       return;
     }

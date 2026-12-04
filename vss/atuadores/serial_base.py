@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterable
 
 import serial
@@ -12,6 +13,8 @@ from vss.modelos import ComandoRoda
 
 CABECALHO = bytes((0xAA, 0x55))
 BAUD_PADRAO = 115200
+REPETICOES_PARADA = 3  # o broadcast ESP-NOW não tem confirmação; o robô ainda para sozinho em 100 ms
+INTERVALO_PARADA_S = 0.005
 
 
 def montar_pacote(comandos: Iterable[ComandoRoda], sequencia: int) -> bytes:
@@ -46,7 +49,11 @@ def montar_pacote(comandos: Iterable[ComandoRoda], sequencia: int) -> bytes:
 
 
 class AtuadorSerial(Atuador):
-    """Envia pacotes binários pela USB serial, sem abrir a porta no construtor."""
+    """Envia pacotes binários pela USB serial, sem abrir a porta no construtor.
+
+    ``timeout_s`` vale para leitura e escrita: uma escrita travada levanta
+    ``serial.SerialTimeoutException`` (um ``OSError``) em vez de congelar o loop.
+    """
 
     def __init__(self, porta: str, baud: int = BAUD_PADRAO, timeout_s: float = 0.1) -> None:
         if not porta:
@@ -65,7 +72,9 @@ class AtuadorSerial(Atuador):
         """Abre a porta serial explicitamente."""
         if self._conexao is not None and self._conexao.is_open:
             return
-        self._conexao = serial.Serial(self.porta, self.baud, timeout=self.timeout_s)
+        self._conexao = serial.Serial(
+            self.porta, self.baud, timeout=self.timeout_s, write_timeout=self.timeout_s
+        )
 
     def enviar(self, comandos: list[ComandoRoda]) -> None:
         """Escreve um pacote; não tenta abrir uma porta implicitamente."""
@@ -76,6 +85,14 @@ class AtuadorSerial(Atuador):
         if escritos != len(pacote):
             raise OSError(f"escrita serial incompleta: {escritos}/{len(pacote)} bytes")
         self._sequencia = (self._sequencia + 1) & 0xFF
+
+    def parar(self, ids: Iterable[int]) -> None:
+        """Manda rodas paradas algumas vezes, pois um pacote perdido não é reenviado."""
+        ids = list(ids)
+        for tentativa in range(REPETICOES_PARADA):
+            if tentativa:
+                time.sleep(INTERVALO_PARADA_S)
+            self.enviar([ComandoRoda.parado(i) for i in ids])
 
     def fechar(self) -> None:
         """Fecha a porta, se estiver aberta."""

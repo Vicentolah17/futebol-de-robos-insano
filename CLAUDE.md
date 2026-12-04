@@ -6,15 +6,15 @@ Este arquivo é a fonte de contexto do projeto. Leia inteiro antes de qualquer t
 
 ---
 
-## 1. Estado atual (atualizado em 01/12/2026)
+## 1. Estado atual (atualizado em 04/12/2026)
 
 > Para quem chegou agora: rode "Como começar", leia a tabela de fases e a seção 12 (o que a equipe ainda precisa responder). Os comandos de cada ferramenta estão no `README.md`.
 
 ### Resumo
 - **Mecânica:** chassi impresso em 3D (revisão 2, 72 × 72 × 58 mm), rodas impressas com o-ring como pneu e chave liga/desliga montadas. Tampa e eletrônica ainda em montagem. **Os robôs ainda não andam**
-- **Eletrônica:** peças definidas (seção 2), montagem em andamento. **Firmware: nada** (falta a pinagem, seção 12)
-- **Software:** Fases 0 e 1 concluídas; código das Fases 2 e 3 e estratégia inicial da Fase 6 têm testes automatizados. A visão (Fases 2 e 3) foi testada só com imagens e vídeos sintéticos: **ainda não rodou com a câmera Intelbras no campo real**. A estratégia foi validada no simulador, sem validação com robôs físicos. Firmware e comunicação com os robôs ainda não existem. 438 testes `pytest` passam (Windows, 03/12/2026)
-- **Apresentação:** 29/11/2026, 2 × 2 (goleiro + 1 jogador de linha por time). Até lá não dá para ter o jogo autônomo completo no campo real: faltam firmware, etiquetas e o aceite da visão. Veja "Próximos passos"
+- **Eletrônica:** peças definidas (seção 2), montagem em andamento. Pinagem do TB6612FNG confirmada em 02/12/2026. **Firmware escrito (`firmware/`), mas não compilado para a placa e nunca testado em robô** (seção 7)
+- **Software:** Fases 0 e 1 concluídas; código das Fases 2 e 3 e estratégia inicial da Fase 6 têm testes automatizados. A visão (Fases 2 e 3) foi testada só com imagens e vídeos sintéticos: **ainda não rodou com a câmera Intelbras no campo real**. A estratégia foi validada no simulador, sem validação com robôs físicos. O atuador serial (`--fonte camera --atuador serial`) e a troca de estado do jogo na câmera estão no código e têm testes, mas **nunca rodaram com robô real**. A suíte tinha 438 testes passando em 03/12/2026 (Windows); a etapa de 04/12/2026 acrescentou testes novos e **o total precisa ser reconferido com `pytest` e anotado aqui**
+- **Apresentação:** 2 × 2 (goleiro + 1 jogador de linha por time). A data registrada era 29/11/2026, que já passou: **confirmar a data atual** (seção 12). O jogo autônomo completo no campo real ainda precisa de bancada do firmware, etiquetas e aceite da visão. Veja "Próximos passos"
 
 ### Como começar (Windows, PowerShell)
 ```powershell
@@ -32,15 +32,15 @@ Os testes não precisam de câmera nem de robô: usam imagens e vídeos sintéti
 | 1. Simulador + controle | **Concluída** (aceite no simulador) | `simulador/fisica.py`, `desenho.py`, `sessao.py`; `vss/controle/cinematica.py`, `ir_para_pose.py`; `ferramentas/teste_controle.py` | Ganhos e velocidade da roda são estimativas: reajustar na Fase 5 |
 | 2. Visão da bola | **Código pronto, falta o aceite no campo** | Captura em thread, calibração (homografia + HSV), detector, Kalman, overlay, `FonteCamera`, `FonteVideo`; ferramentas `sondar_camera`, `gravar_video`, `medir_bola` | Ligar a Intelbras, calibrar no campo, rodar `medir_bola` (erro < 1,5 cm, ≥ 60 fps) |
 | 3. Robôs na visão | **Código pronto, falta etiqueta e aceite** | `vss/visao/detector_robos.py` (pose, ID, adversários, faixas emendadas), rastreamento, filtro de bola falsa no chassi laranja, `medir_robos` | Escolher as cores, escrever no `robos.yaml`, imprimir, calibrar, rodar `medir_robos` |
-| 4. Firmware e rádio | Não iniciada | Nada | Pinos do ESP32 (seção 12), `firmware/robo`, `firmware/base`, `AtuadorSerial`, `ferramentas/teste_motores.py` |
+| 4. Firmware e rádio | **Código escrito; falta bancada** | `firmware/base/base.ino`, `firmware/robo/robo.ino` + `protocolo_robo.h` (testado no PC contra `montar_pacote`), `AtuadorSerial` ligado ao `main.py`, `ferramentas/teste_motores.py` | Preencher canal, ID e limite de PWM (seção 12), compilar com o core 3.x, validar sentido dos motores, timeout de 100 ms e latência com robô real |
 | 5. Malha fechada real | Não iniciada | Controle e ferramenta de clique prontos para o simulador | Depende de 2, 3 e 4. Medir `velocidade_max_roda_cm_s`, zona morta e sentido dos motores |
 | 6. Goleiro + atacante | **Estratégia implementada e aceita no simulador; campo real pendente** | Goleiro acompanha y previsto, intercepta chute reto e busca a bola parada na própria área; atacante contorna a bola, conduz ao gol, joga nas paredes e cantos; trava do atacante corrigida em 03/12/2026; estados JOGANDO/PARADO no simulador | Ajustar e validar com robôs reais quando as Fases 4 e 5 permitirem |
-| 7. Papéis e bolas paradas | Não iniciada | Tipos `FaseJogo` e `BolaParada` em `modelos.py`; J/P apenas no simulador | `vss/jogo.py` (máquina completa), posicionamentos, restrições de área |
+| 7. Papéis e bolas paradas | Não iniciada | Tipos `FaseJogo` e `BolaParada` em `modelos.py`; `vss/jogo.py` só troca PARADO ↔ JOGANDO (câmera e vídeo: `p`, `j` + Enter; simulador: `j`/`p`) | Máquina completa com POSICIONANDO, posicionamentos, restrições de área |
 | 8. Métricas | Não iniciada | `medir_bola` e `medir_robos` já salvam CSV em `medicoes/` | `ferramentas/metricas.py` a partir de vídeo gravado |
 
 ### Próximos passos sugeridos
 1. **Aceite da visão no campo** (Fases 2 e 3) assim que a câmera estiver montada, na ordem do README, seção "Visão no campo"
-2. **Firmware** (Fase 4) assim que a pinagem estiver definida
+2. **Bancada da Fase 4**: preencher canal, ID e limite de PWM nos `.ino` (seção 7.3), gravar base e robô, rodar `ferramentas/teste_motores.py` com o robô suspenso e medir o timeout de 100 ms
 3. **Fase 5 e estratégia no campo** com o primeiro robô montado: `ferramentas/teste_controle.py` hoje só funciona no simulador e precisa ganhar o modo câmera + serial
 
 ### Números já medidos (para o relatório)
@@ -58,6 +58,8 @@ Os testes não precisam de câmera nem de robô: usam imagens e vídeos sintéti
 - Resolução recomendada 1280 × 720: em 1080p a visão com robôs passa de 16,7 ms
 - Janela de debug a 30 Hz com `cv2.pollKey()`: no Windows `cv2.waitKey(1)` trava ~15,6 ms (seção 5.1)
 - Clicar para mandar o robô a um ponto só existe em ferramenta de bancada (`ferramentas/teste_controle.py`), nunca no `main.py`
+- `--atuador serial` só vale com `--fonte camera` (com simulador ou vídeo moveria robô real a partir de dados falsos). Porta e baud vêm de `serial` no `geral.yaml`; com `porta: null` o `main.py` recusa iniciar
+- Na câmera, o jogo começa em PARADO. Iniciar exige duas etapas, `j` (arma) e Enter (confirma em até 3 s), só depois da autorização do juiz; `p` para na hora. As teclas só trocam estado, nunca movimento
 - O simulador manual antigo continua em `simulador/game.py` (com `config.py`, `campo.py`, `bola.py`, `robo.py`, `colisoes.py`) só para comparação, roda com `python -m simulador.game`. `docs/original/game_original.py` não se mexe
 
 ### Simulador manual antigo (registro)
@@ -73,8 +75,8 @@ Problemas do simulador recebido, todos resolvidos no simulador novo da Fase 1: t
 - Motores: N20 6 V sem encoder. **Robôs 1 e 2 (defesa): 500 rpm. Robôs 3 e 4 (ataque e reserva): 1000 rpm.** Os dois motores de um mesmo robô são iguais
 - Limite de PWM no firmware: ~80% (motor de 6 V em bateria de 7,4 V). Nos robôs de 1000 rpm, limite normal de ~50% para andarem igual aos de 500 rpm; o atacante pode passar disso na corrida até a bola
 - Bateria LiPo 2S 7,4 V (~300 mAh), step-down MP1482 para 5 V no ESP32
-- Rodas Ø 34 mm segundo o PDF (a equipe disse "um pouco menos de 4 cm" com o pneu: medir), distância entre rodas 7 cm (confirmar se é de centro a centro), tração diferencial, dois apoios deslizantes
-- Ligação do TB6612 (PDF): VCC e STBY no 3V3 do ESP32 (STBY não usa GPIO). Números dos GPIOs de PWMA/AIN1/AIN2/PWMB/BIN1/BIN2: **não estão no PDF, a confirmar**
+- Rodas Ø 34 mm (confirmado com paquímetro em 02/12/2026), distância entre rodas 6,4 cm (3,2 cm do centro de cada roda ao centro do robô, medido pelo operador em 02/12/2026), tração diferencial, dois apoios deslizantes
+- Ligação do TB6612: VCC e STBY no 3V3 do ESP32 (STBY não usa GPIO). GPIOs confirmados pelo operador em 02/12/2026: PWMA = 0, AIN1 = 1, AIN2 = 3, PWMB = 4, BIN1 = 5, BIN2 = 6
 - Sem encoder e sem chutador
 - Etiqueta de topo 80 × 80 mm presa com velcro (layout na seção 5.4)
 
@@ -141,7 +143,7 @@ projeto/
 │   ├── modelos.py           # dataclasses do estado do mundo e comandos
 │   ├── geometria.py         # normalizar ângulo, espelhar lado, distâncias, campo oficial
 │   ├── configuracao.py      # leitura e validação dos YAML
-│   ├── jogo.py              # máquina de estados do jogo (a fazer, Fase 7)
+│   ├── jogo.py              # troca PARADO/JOGANDO por tecla (pronta); máquina completa com POSICIONANDO: a fazer, Fase 7
 │   ├── fontes/
 │   │   ├── base.py          # interface Fonte
 │   │   ├── visao.py         # base comum de câmera e vídeo (visão + overlay)
@@ -171,15 +173,17 @@ projeto/
 │   │   └── bola_parada.py   # posicionamento automático (a fazer, Fase 7)
 │   └── atuadores/
 │       ├── base.py          # interface Atuador
-│       ├── serial_base.py   # AtuadorSerial (protocolo da seção 7) (a fazer, Fase 4)
+│       ├── serial_base.py   # AtuadorSerial (protocolo da seção 7); só com --fonte camera
 │       ├── nenhum.py        # descarta os comandos (visão sem robô)
 │       └── simulador.py     # AtuadorSimulador
 ├── simulador/               # fisica.py (cm), desenho.py, sessao.py (usada pelo main.py); game.py etc. = simulador manual antigo
-├── firmware/                # (a fazer, Fase 4)
-│   ├── robo/robo.ino
-│   └── base/base.ino
+├── firmware/                # Fase 4: escrito, falta compilar na placa e bancada
+│   ├── robo/robo.ino        # motores, ESP-NOW, timeout de 100 ms; constantes TODO no topo
+│   ├── robo/protocolo_robo.h # lógica pura (pacote, duty, timeout), testada no PC
+│   ├── base/base.ino        # USB serial -> ESP-NOW broadcast
+│   └── testes/protocolo_cli.cpp # só para o pytest compilar no PC; não vai para a placa
 ├── ferramentas/
-│   ├── teste_motores.py     # sequências fixas, sem visão, para validar firmware (a fazer, Fase 4)
+│   ├── teste_motores.py     # sequências fixas, sem visão, para validar firmware (pronto; sem --executar só mostra)
 │   ├── teste_controle.py    # clique no simulador e o robô vai até o ponto (aceite da Fase 1)
 │   ├── sondar_camera.py     # lista câmeras e mede o fps real de cada modo
 │   ├── gravar_video.py      # .avi MJPG + .csv com o instante de cada quadro
@@ -188,7 +192,7 @@ projeto/
 │   └── metricas.py          # fps, latência, erro de posição, taxa de detecção (a fazer, Fase 8)
 ├── medicoes/                # CSVs de medir_bola e medir_robos (criada na primeira medição)
 ├── gravacoes/               # vídeos de gravar_video (fora do git)
-└── tests/                   # pytest (438 testes)
+└── tests/                   # pytest (438 em 03/12/2026, mais os desta etapa; reexecutar para o total)
 ```
 
 **Princípio central:** a estratégia recebe um `EstadoMundo` em cm e devolve comandos de roda. Ela não sabe se o estado veio da câmera, de um vídeo ou do simulador, nem se o comando vai para o rádio ou para o pygame. O mesmo código roda nos três modos.
@@ -262,7 +266,7 @@ p_corrigido = c + (p - c) * (H - h) / H      # h = altura da etiqueta (~7,5 cm)
 
 Na bola usar h = 4,27 / 2. Implementar primeiro sem a correção, medir o erro, depois aplicar.
 
-**Implementado:** `geometria.corrigir_paralaxe`, ligada por `visao.corrigir_paralaxe` em `geral.yaml` (desligada por padrão; precisa de `camera.altura_montagem_cm`). O ponto abaixo da câmera é aproximado pelo centro da imagem. A altura da etiqueta em `robos.yaml` está 6,0 cm (PDF: chassi 58 mm + tampa = 60 mm), não 7,5: medir.
+**Implementado:** `geometria.corrigir_paralaxe`, ligada por `visao.corrigir_paralaxe` em `geral.yaml` (desligada por padrão; precisa de `camera.altura_montagem_cm`). O ponto abaixo da câmera é aproximado pelo centro da imagem. A altura da etiqueta em `robos.yaml` é 5,7 cm (medida pelo operador em 02/12/2026, topo sem rodas), não 7,5.
 
 ### 5.3 Bola
 1. Máscara laranja dentro do polígono do campo → abertura/fechamento morfológico → `findContours`
@@ -341,7 +345,7 @@ w = Kw * erro_ang
 
 ## 7. Comunicação e firmware
 
-**Nada implementado ainda (Fase 4).** Falta a pinagem (seção 12).
+**Fase 4: código escrito em 04/12/2026, não validado em hardware.** O protocolo e o `AtuadorSerial` têm testes no PC; os `.ino` não foram compilados para a placa (só checados no PC contra a lógica pura e headers falsos). Nada disto prova que o robô anda: falta a bancada. Valores que a equipe ainda precisa dar estão na seção 12 e no topo de cada `.ino`, como constantes `*_TODO = 0`; enquanto estiverem em zero a base não transmite e o robô não aciona os motores.
 
 ### 7.1 Protocolo PC → base (USB serial, 115200 baud)
 ```
@@ -349,21 +353,32 @@ w = Kw * erro_ang
 ```
 - Velocidades em -100..100 (% do limite do robô)
 - Enviado na taxa da visão (~60 Hz), um pacote com todos os robôs
+- **Implementado** em `vss/atuadores/serial_base.py`: `montar_pacote` e `AtuadorSerial`. A porta só abre em `abrir()`; a escrita tem `write_timeout` de 0,1 s (escrita travada vira erro, não congela o loop); ao encerrar a parada é enviada 3 vezes, porque o broadcast ESP-NOW não confirma recebimento (se todas se perderem, o timeout de 100 ms do robô cobre). O `main.py` manda pacotes mesmo em PARADO (zeros), o que mantém os robôs "vivos" e parados
 
 ### 7.2 Base (ESP32-C3)
 - Lê a serial, valida cabeçalho e checksum, transmite o pacote inteiro por ESP-NOW em broadcast
 - Canal Wi-Fi fixo, configurável
+- **Implementado** em `firmware/base/base.ino`. `CANAL_ESPNOW_TODO = 0` mantém o rádio desligado até alguém definir o canal. Os avisos de erro saem por no máximo 1 por segundo, porque vão pela mesma USB que recebe os pacotes e o Python não lê essa saída: um aviso por pacote ruim poderia bloquear a base e estourar o timeout dos robôs
 
 ### 7.3 Robô (ESP32-C3)
 - Recebe o broadcast e aplica só a entrada do seu ID (constante no topo do firmware)
 - Converte % em PWM respeitando o limite do motor (80% ou 50%, configurável)
 - **Timeout de 100 ms sem comando → para os motores**
+- **Implementado** em `firmware/robo/robo.ino`, com a lógica pura em `protocolo_robo.h`. Só um pacote **válido e com o ID do robô** renova o timeout; pacote ruim ou sem o ID não renova. Constantes a preencher por robô: `ID_ROBO_TODO`, `CANAL_ESPNOW_TODO` (igual ao da base) e `LIMITE_PWM_PERCENT_TODO` (robos.yaml: `limite_pwm` × 100). Sem elas, motores desligados. Ajustes de bancada: `ZONA_MORTA_PERCENT` (0 = sem compensação), `INVERTER_ESQUERDO/DIREITO` (false) e `PWM_FREQ_HZ` (20 kHz é escolha inicial de engenharia, **não medida**). O `limite_pwm_corrida` do `robos.yaml` **não existe no protocolo**: o firmware nunca passa do limite normal. Callback de recepção no formato do core 3.x
 - Constantes de pinos no topo do arquivo. **Pinos: a confirmar com a equipe. Não inventar; deixar como TODO e perguntar**
 - Usar o core Arduino-ESP32 3.x e conferir a API atual do ESP-NOW (a assinatura dos callbacks mudou entre versões)
 
 ### 7.4 Ferramentas de bancada
 - `ferramentas/teste_motores.py`: manda sequências fixas (frente, ré, giro no lugar, curva) para validar firmware e sentido dos motores, sem visão
 - Teleoperação por teclado só como ferramenta de bancada em script separado, fora do jogo. **Nunca no `main.py`**
+
+### 7.5 O que validar na bancada (riscos conhecidos, nada disto foi testado)
+- Abrir a porta de um ESP32-C3 com USB nativo pode resetá-lo por DTR/RTS; ver se a base reinicia ao iniciar o `main.py` e se a porta COM some e volta
+- Tempo real entre cortar os comandos (Ctrl+C, USB desconectada) e as rodas pararem; o aceite da Fase 4 pede ≤ 100 ms
+- Sentido de cada motor (`teste_motores.py`), zona morta e frequência de PWM
+- Perda de pacotes no broadcast e o canal Wi-Fi no local da apresentação (interferência)
+- O firmware não confere o número de sequência: pacote repetido ou fora de ordem é aplicado como chegar
+- Os pinos do TB6612 ficam flutuando por instantes ao ligar o ESP32; se os motores tremerem na partida, pensar em resistores de pull-down (hardware)
 
 ---
 
@@ -372,7 +387,7 @@ w = Kw * erro_ang
 **Fase 6 implementada no simulador; Fase 7 ainda não iniciada.** Para a apresentação (2 × 2) bastam goleiro e atacante, com papéis fixos em `geral.yaml` (`time.papeis`; hoje robô 1 goleiro e robô 3 atacante, a confirmar).
 
 ### 8.1 Estado do jogo (`vss/jogo.py`)
-Estados: `PARADO`, `POSICIONANDO(tipo)`, `JOGANDO`. Tipos de bola parada: início/reinício (ataque ou defesa), tiro livre, pênalti (cobrando ou defendendo), tiro de meta, bola livre. A máquina completa continua na Fase 7. Para testar a estratégia, o simulador aceita `j` para `JOGANDO` e `p` para `PARADO`; são trocas de estado, nunca comandos de movimento. Em `POSICIONANDO` e `PARADO`, todos os comandos são zero.
+Estados: `PARADO`, `POSICIONANDO(tipo)`, `JOGANDO`. Tipos de bola parada: início/reinício (ataque ou defesa), tiro livre, pênalti (cobrando ou defendendo), tiro de meta, bola livre. A máquina completa continua na Fase 7. Para testar a estratégia, o simulador aceita `j` para `JOGANDO` e `p` para `PARADO`. Na câmera e no vídeo (`vss/jogo.py`, `SeletorEstadoJogo`) o estado **começa em PARADO** e o início tem duas etapas: `j` arma, Enter confirma em até 3 s, só depois da autorização do juiz; `p` volta a PARADO na hora, sem confirmação. Sem a janela de overlay (`visao.mostrar_overlay: false`) não há teclas e o estado fica em PARADO. São trocas de estado, nunca comandos de movimento. Em `POSICIONANDO` e `PARADO`, todos os comandos são zero.
 
 ### 8.2 Papéis
 - **Goleiro:** fica numa linha à frente do gol, acompanha o y previsto da bola, limitado à largura do gol; com a bola parada na própria área (mesmo longe dele), inicia a retirada após 1 s, ou 3 s se houver adversário disputando (limite da regra: 10 s)
@@ -422,16 +437,16 @@ Adaptar o código pygame atual para:
 
 Cada fase termina com um comando para rodar e um critério verificável.
 
-| Fase | Entrega | Aceite | Situação (01/12/2026) |
+| Fase | Entrega | Aceite | Situação (04/12/2026) |
 |---|---|---|---|
 | 0 | Reorganizar repo na estrutura alvo, mover o código atual para `simulador/`, `requirements.txt`, configs, dataclasses, `main.py` com `--fonte` e `--atuador` | `python main.py --fonte sim --atuador sim` abre o simulador sem erro; `pytest` passa | Concluída |
 | 1 | Simulador adaptado (seção 9) + `cinematica.py` + `ir_para_pose.py` | Clicar na tela do simulador e o robô ir até o ponto sem oscilar | Concluída no simulador (`tests/test_ir_para_pose.py`, `ferramentas/teste_controle.py`) |
 | 2 | Captura + calibração + bola | Posição da bola em cm na tela, erro < 1,5 cm em pontos medidos, ≥ 60 fps de processamento | Código pronto; falta o aceite com a câmera no campo |
 | 3 | Robôs: pose + ID + rastreamento | IDs estáveis, erro de ângulo < 5°, robôs na borda sem gerar bola falsa | Código pronto; faltam as cores das etiquetas e o aceite no campo |
-| 4 | Firmware robô + base + protocolo + `teste_motores.py` | Robô executa as sequências; para em ≤ 100 ms se a USB for desconectada | Não iniciada (falta a pinagem) |
+| 4 | Firmware robô + base + protocolo + `teste_motores.py` | Robô executa as sequências; para em ≤ 100 ms se a USB for desconectada | Código escrito; aceite na bancada pendente |
 | 5 | Malha fechada real | Clicar no overlay e o robô real ir até o ponto | Não iniciada |
 | 6 | Atacante + goleiro no simulador, depois no campo | Atacante faz gol no simulador sem gol contra; goleiro defende chutes retos | Estratégia e aceite automatizado no simulador concluídos; campo real pendente |
-| 7 | 3 robôs, papéis dinâmicos, bolas paradas, restrições de área | Posicionamento automático de cada bola parada; regras da seção 8.3 respeitadas | Não iniciada; só J/P do simulador estão disponíveis para testar a Fase 6 |
+| 7 | 3 robôs, papéis dinâmicos, bolas paradas, restrições de área | Posicionamento automático de cada bola parada; regras da seção 8.3 respeitadas | Não iniciada; só a troca PARADO/JOGANDO existe (simulador, câmera e vídeo) |
 | 8 | Métricas e refino | `metricas.py` gera os números da seção 5.7 a partir de vídeo gravado | Não iniciada |
 
 Paralelismo possível na equipe: Fases 2–3 (visão) andam com a câmera mesmo sem robô pronto; Fase 4 anda com o robô na bancada; Fases 1 e 6 andam só no simulador.
@@ -464,12 +479,12 @@ Respostas recebidas em 28/11/2026. `[x]` = respondido. `[ ]` = em aberto, com o 
 - [x] Campo da apresentação: **oficial, 150 × 130 cm**
 - [x] Robôs na apresentação: **2 contra 2**, cada time com 1 goleiro e 1 jogador de linha (sem zagueiro). O goleiro anda de lado na frente do gol seguindo a bola; o atacante conduz a bola até o gol adversário
 - [x] Prazo de entrega: **29/11/2026** (um dia depois das respostas)
-- [x] Distância entre as rodas: **7 cm** (falta confirmar como foi medida, ver abaixo)
+- [x] Rodas: Ø **3,4 cm** (paquímetro) e **6,4 cm** entre rodas, medidos pelo operador em 02/12/2026 (`robos.yaml`)
 - [x] *[Fase 4]* Pinos do ESP32-C3 no TB6612FNG: PWMA = GPIO0, AIN1 = GPIO1, AIN2 = GPIO3, PWMB = GPIO4, BIN1 = GPIO5, BIN2 = GPIO6. VCC e STBY no 3V3. **Pinagem confirmada pelo operador em 02/12/2026.**
 
 **Respondido em parte**
 - [ ] *[Fase 2]* Câmera: **Intelbras WCI 1080p**. Pela ficha da Intelbras, 1080p a 60 fps; a variante "WCI 1080p Lite" é 30 fps. Lojas informam ângulo de 70,6° (não está na ficha oficial). Falta: confirmar que não é a Lite, medir o fps real em MJPG no notebook (1280 × 720 e 1920 × 1080), altura de montagem e se o campo inteiro (≈ 180 × 135 com paredes) cabe na imagem. Em 28/11/2026 a Intelbras **não estava conectada**: `ferramentas/sondar_camera.py` achou o índice 0 = "Integrated Camera" (YUY2, ~9 fps naquela luz) e o índice 1 = "OBS Virtual Camera" (NV12, câmera virtual). Ligada a Intelbras, o índice dela provavelmente muda: rodar o sondar de novo
-- [ ] *[Fase 5]* Rodas (o simulador usa 3,4 cm e 7 cm por enquanto): a equipe disse "um pouco menos de 4 cm" de diâmetro; o PDF diz roda Ø 34 mm com o-ring de 2 mm. Medir com paquímetro o diâmetro externo com o pneu. Confirmar se os 7 cm entre rodas são de centro a centro da banda de rodagem (é o `L` da cinemática)
+- [ ] *[Fase 5]* Confirmar que o diâmetro de 3,4 cm já inclui o o-ring (pneu) e que os 6,4 cm são de centro a centro da banda de rodagem (é o `L` da cinemática)
 - [ ] *[agora]* Prazo e avaliação: o que exatamente é apresentado e avaliado em 29/11 (jogo autônomo no campo real, demonstração da visão, relatório)? Peso da parte de visão?
 
 **Em aberto**
@@ -477,4 +492,10 @@ Respostas recebidas em 28/11/2026. `[x]` = respondido. `[ ]` = em aberto, com o 
 - [ ] *[antes da configuração real do time]* Quais robôs jogam no nosso time. Hoje `geral.yaml` usa a sugestão: robô 1 (500 rpm) no gol e robô 3 (1000 rpm) na linha
 - [ ] *[Fase 3]* Cores de ID das etiquetas (com 2 robôs por time bastam 2 combinações). **Layout confirmado em 28/11/2026**: faixa do time atrás, dois quadrados de 30 × 30 mm na frente, fundo preto (seção 5.4). As cores de exemplo (verde/rosa) foram descartadas: a equipe escolhe outras quando os robôs estiverem prontos e ela mesma escreve em `etiqueta` no `robos.yaml`. Depois: calibrar as cores e medir com `ferramentas/medir_robos.py`. Não preencher cores por conta própria
 - [ ] *[Fase 2]* Cor da face interna das paredes: branca (texto e figura da Série B 2021) ou preta (texto da Série A 2023, segundo o projeto de construção)?
+- [ ] *[agora]* Data da apresentação e da avaliação: a registrada (29/11/2026) já passou
+- [ ] *[Fase 4, antes de gravar o firmware]* Canal Wi-Fi do ESP-NOW (1 a 13), o mesmo na base e nos robôs
+- [ ] *[Fase 4, antes de gravar o firmware]* ID e limite de PWM de cada robô (hoje `robos.yaml`: robôs 1 e 2 com 0,80; robôs 3 e 4 com 0,50). E como o `limite_pwm_corrida` (0,80) dos robôs 3 e 4 deve chegar ao robô, já que o protocolo não tem campo para isso
+- [ ] *[Fase 4]* Porta serial da base (por exemplo COM3) em `serial.porta` do `geral.yaml`. Hoje `null`, e o `main.py` recusa `--atuador serial` por isso
+- [ ] *[Fase 4, bancada]* Sentido de cada motor, zona morta e frequência de PWM (o firmware usa 20 kHz como ponto de partida, não medido); depois copiar os valores para o `robos.yaml` e para os `.ino`
+- [ ] *[Fase 4]* Versão do core Arduino-ESP32 instalada (o código assume 3.x) e se o firmware compila na placa
 - [ ] *[Fase 7]* Versão das regras (Série B 2021 ou Série A 2023) e regras extras do professor para o 2 × 2

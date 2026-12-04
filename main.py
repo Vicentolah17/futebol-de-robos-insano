@@ -4,7 +4,11 @@
 
 Loop: fonte (estado em cm) -> referência do time -> decisão -> atuador.
 Regra da competição: nada de controle manual de robô aqui. O operador só
-poderá trocar o estado do jogo (máquina completa na Fase 7), nunca mandar movimento.
+troca o estado do jogo (teclas p, j + Enter na janela da câmera; máquina
+completa na Fase 7), nunca manda movimento. O estado inicial é PARADO.
+
+O atuador ``serial`` manda os comandos para a base ESP32 e só vale com a
+fonte ``camera``: a porta e o baud vêm de ``serial`` em ``config/geral.yaml``.
 """
 
 from __future__ import annotations
@@ -28,9 +32,6 @@ log = logging.getLogger("vss")
 
 FONTES = ("sim", "camera", "video")
 ATUADORES = ("sim", "serial", "nenhum")
-NAO_IMPLEMENTADO = {
-    ("atuador", "serial"): "Fase 4",
-}
 INTERVALO_LOG_S = 2.0
 
 
@@ -55,20 +56,33 @@ def criar_parser() -> argparse.ArgumentParser:
 
 
 def validar(args: argparse.Namespace) -> str | None:
-    """Mensagem de erro para combinações que ainda não funcionam, ou ``None``."""
-    for tipo, valor in (("fonte", args.fonte), ("atuador", args.atuador)):
-        fase = NAO_IMPLEMENTADO.get((tipo, valor))
-        if fase:
-            return (
-                f"{tipo.capitalize()} '{valor}' ainda não implementado ({fase}). "
-                "Por enquanto use --fonte sim --atuador sim."
-            )
+    """Mensagem de erro para combinações que não funcionam, ou ``None``."""
     if args.atuador == "sim" and args.fonte != "sim":
         return "O atuador 'sim' só funciona com a fonte 'sim'. Com câmera ou vídeo use --atuador nenhum."
+    if args.atuador == "serial" and args.fonte != "camera":
+        return (
+            "O atuador 'serial' só funciona com a fonte 'camera': com simulador ou vídeo "
+            "os robôs reais se moveriam a partir de dados que não são do campo."
+        )
     if args.fonte == "video" and args.video is None:
         return "A fonte 'video' precisa do arquivo: --video caminho/do/video.avi"
     if args.video is not None and args.fonte != "video":
         return "--video só vale com --fonte video."
+    return None
+
+
+def validar_config(args: argparse.Namespace, geral: ConfigGeral) -> str | None:
+    """Confere o que o atuador escolhido exige de ``geral.yaml``, ou ``None``."""
+    if args.atuador != "serial":
+        return None
+    if not geral.serial.porta:
+        return (
+            "serial.porta está vazia (null) em config/geral.yaml. "
+            "Preencha com a porta da base (por exemplo COM3) antes de usar --atuador serial."
+        )
+    baud = geral.serial.baud
+    if not isinstance(baud, int) or isinstance(baud, bool) or baud <= 0:
+        return f"serial.baud inválido em config/geral.yaml: {baud!r}"
     return None
 
 
@@ -143,7 +157,11 @@ def rodar(
         except KeyboardInterrupt:
             log.info("interrompido pelo teclado (Ctrl+C)")
         finally:
-            atuador.parar(ids)
+            try:
+                atuador.parar(ids)
+            except (OSError, RuntimeError) as e:
+                # Sem comando por 100 ms o firmware do robô para sozinho.
+                log.error("não consegui enviar a parada final: %s", e)
     return quadros
 
 
@@ -164,10 +182,18 @@ def criar_fonte_e_atuador(
     if args.fonte == "camera":
         from vss.fontes.camera import FonteCamera
 
-        return FonteCamera(geral, robos), AtuadorNenhum()
+        if args.atuador == "serial":
+            # import aqui para os outros modos não dependerem do pyserial
+            from vss.atuadores.serial_base import AtuadorSerial
+
+            atuador = AtuadorSerial(geral.serial.porta, geral.serial.baud)
+        else:
+            atuador = AtuadorNenhum()
+        return FonteCamera(geral, robos, troca_estado=True), atuador
     from vss.fontes.video import FonteVideo
 
-    return FonteVideo(geral, args.video, tempo_real=not args.rapido, robos=robos), AtuadorNenhum()
+    fonte = FonteVideo(geral, args.video, tempo_real=not args.rapido, robos=robos, troca_estado=True)
+    return fonte, AtuadorNenhum()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -184,17 +210,28 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Erro de configuração: {e}", file=sys.stderr)
         return 2
 
+    erro = validar_config(args, geral)
+    if erro:
+        print(f"Erro de configuração: {erro}", file=sys.stderr)
+        return 2
+
     log.info(
         "time %s, atacando para a %s, robôs %s",
         geral.cor.value,
         "direita" if geral.atacando_para_direita else "esquerda",
         geral.papeis,
     )
+    if args.atuador == "serial":
+        log.info("atuador serial em %s a %d baud; o jogo começa em PARADO", geral.serial.porta, geral.serial.baud)
     fonte, atuador = criar_fonte_e_atuador(args, geral, robos)
     try:
         quadros = rodar(fonte, atuador, geral, args.quadros, robos)
     except (ErroCalibracao, ErroCamera) as e:
         print(f"Erro: {e}", file=sys.stderr)
+        return 2
+    except OSError as e:
+        # porta serial inexistente ou USB desconectada no meio do jogo
+        print(f"Erro de comunicação (porta serial?): {e}", file=sys.stderr)
         return 2
     log.info("encerrado depois de %d quadros", quadros)
     return 0

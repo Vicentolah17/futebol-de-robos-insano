@@ -37,6 +37,6 @@ visao:
   corrigir_paralaxe: false     # ligar depois de medir o erro sem correção (CLAUDE.md 5.2)
   mostrar_overlay: true
 
-serial:                        # usado a partir da Fase 4
-  porta: null                  # TODO ex.: COM3
-  baud: 115200
+serial:                        # usado só com: python main.py --fonte camera --atuador serial
+  porta: null                  # TODO porta da base (ex.: COM3). Com null o main.py recusa --atuador serial
+  baud: 115200                 # igual a BAUD_SERIAL em firmware/base/base.ino

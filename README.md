@@ -45,7 +45,7 @@ python -m ferramentas.teste_controle --robo 3
 | Opção | Valores | Situação |
 |---|---|---|
 | `--fonte` | `sim`, `camera`, `video` | todas funcionam |
-| `--atuador` | `sim`, `serial`, `nenhum` | `sim` (só com `--fonte sim`) e `nenhum`; serial na Fase 4 |
+| `--atuador` | `sim`, `serial`, `nenhum` | `sim` (só com `--fonte sim`), `serial` (só com `--fonte camera`; porta e baud de `config/geral.yaml`) e `nenhum` |
 | `--config` | pasta | padrão `config/` |
 | `--quadros` | N | encerra depois de N quadros (0 = até fechar) |
 | `--video` | arquivo | vídeo para `--fonte video` |
@@ -114,6 +114,44 @@ preta evita o problema.
 
 O `main.py` não tem nenhum controle manual de robô (regra da competição).
 
+## Firmware, rádio e robô real (Fase 4)
+
+**Estado: código escrito e testado no PC; nada disto rodou em robô real.** Não declare
+o sistema pronto para o campo antes de validar com a câmera e os robôs.
+
+1. Em `config/geral.yaml`, preencha `serial.porta` com a porta da base (por exemplo
+   `COM3`). Com `null`, `--atuador serial` se recusa a iniciar.
+2. Abra `firmware/base/base.ino` e `firmware/robo/robo.ino` no Arduino IDE com o core
+   Arduino-ESP32 3.x e preencha as constantes `*_TODO` do topo de cada arquivo: o canal
+   ESP-NOW (o mesmo nos dois) e, em cada robô, `ID_ROBO_TODO` e `LIMITE_PWM_PERCENT_TODO`.
+   Enquanto estiverem em zero, a base não transmite e o robô não liga os motores (a
+   serial do robô diz o que falta). Os pinos do TB6612 já estão confirmados.
+3. Bancada, com o robô **suspenso** (rodas no ar). Primeiro a prévia, que não abre porta:
+   ```powershell
+   python -m ferramentas.teste_motores --robo 1 --velocidade 0.3 --duracao 0.5
+   ```
+   Depois, enviando de verdade (frente, ré, giro e curva, cada um seguido de parada):
+   ```powershell
+   python -m ferramentas.teste_motores --robo 1 --velocidade 0.3 --duracao 0.5 --porta COM3 --executar
+   ```
+   Se uma roda girar ao contrário, inverta `INVERTER_ESQUERDO` ou `INVERTER_DIREITO` no
+   `.ino`. Confira também o timeout: ao interromper o envio (Ctrl+C ou tirando a USB), as
+   rodas devem parar em até 100 ms.
+4. Com a câmera calibrada, o jogo completo (só com `--fonte camera`):
+   ```powershell
+   python main.py --fonte camera --atuador serial
+   ```
+
+Estado do jogo na câmera (e no vídeo): o jogo **começa em PARADO** e os robôs ficam
+parados, recebendo zeros. Depois da autorização do juiz, `j` arma o início e Enter
+confirma em até 3 s; `p` volta a PARADO na hora. Essas teclas só trocam o estado, nunca
+movem robô. Elas dependem da janela de overlay: com `visao.mostrar_overlay: false` o
+estado fica em PARADO.
+
+Os testes do protocolo do firmware (`tests/test_firmware_protocolo.py`) compilam
+`firmware/testes/protocolo_cli.cpp` com g++ ou clang++ e comparam o resultado com os
+pacotes do Python; sem compilador, são pulados. Eles não compilam os `.ino` para a placa.
+
 Simulador manual antigo, controlado pelo teclado, mantido só para comparação:
 
 ```powershell
@@ -129,11 +167,11 @@ python -m pytest
 ## Configuração
 
 - `config/geral.yaml`: cor do time (azul ou amarelo), lado de ataque, papéis dos robôs,
-  câmera e porta serial. Muda de partida para partida: edite aqui, não no código.
+  câmera e porta serial (`serial.porta` hoje é `null`: preencha para usar `--atuador serial`). Muda de partida para partida: edite aqui, não no código.
 - `config/robos.yaml`: rpm, limite de PWM, roda e calibração de cada robô.
 
-Itens marcados com `TODO` ainda precisam ser medidos pela equipe (lista na seção 12 do
-CLAUDE.md).
+Itens marcados com `TODO` (nos YAML e nos `.ino`) ainda precisam ser medidos ou confirmados
+pela equipe (lista na seção 12 do CLAUDE.md).
 
 ## Estrutura
 
@@ -142,14 +180,16 @@ main.py            loop: fonte -> referência do time -> decisão -> atuador
 config/            geral.yaml, robos.yaml
 vss/
   modelos.py       EstadoMundo, EstadoRobo, EstadoBola, ComandoRoda, estado do jogo
+  jogo.py          troca de estado por tecla: PARADO, e JOGANDO com j + Enter (câmera e vídeo)
   geometria.py     campo oficial, ângulos, lado de ataque, cm <-> pixel de desenho
   configuracao.py  leitura e validação dos YAML
   controle/        cinemática diferencial e ir até o ponto
   visao/           captura, calibração, segmentação HSV, detector, Kalman, overlay
   fontes/          interface Fonte + simulador, câmera e vídeo
-  atuadores/       interface Atuador + simulador e nenhum
+  atuadores/       interface Atuador + simulador, serial (base ESP32) e nenhum
 simulador/         fisica.py (cm), desenho.py, sessao.py; game.py = simulador manual antigo
-ferramentas/       sondar_camera, gravar_video, medir_bola, medir_robos, teste_controle
+firmware/          base/base.ino, robo/robo.ino (+ protocolo_robo.h), testes/ (só no PC)
+ferramentas/       sondar_camera, gravar_video, medir_bola, medir_robos, teste_controle, teste_motores
 tests/             pytest (inclui imagens e vídeo sintéticos)
 docs/              regras, projeto de construção, artigo de referência
 ```

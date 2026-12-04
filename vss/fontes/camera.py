@@ -14,8 +14,11 @@ log = logging.getLogger("vss.camera")
 
 
 class FonteCamera(FonteComVisao):
-    def __init__(self, geral: ConfigGeral, robos: dict[int, ConfigRobo] | None = None) -> None:
-        super().__init__(geral, robos)
+    def __init__(
+        self, geral: ConfigGeral, robos: dict[int, ConfigRobo] | None = None,
+        troca_estado: bool = False,
+    ) -> None:
+        super().__init__(geral, robos, troca_estado)
         self.captura: Captura | None = None
         self._n = 0
         self.perdidos = 0  # quadros que a câmera mandou e o processamento não usou

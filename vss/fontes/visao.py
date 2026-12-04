@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import logging
 import time
 
 import numpy as np
 
 from vss.configuracao import ConfigGeral, ConfigRobo
 from vss.fontes.base import Fonte
+from vss.jogo import SeletorEstadoJogo
 from vss.modelos import EstadoJogo, EstadoMundo
 from vss.visao.calibracao import Calibracao
 from vss.visao.overlay import JanelaVisao
 from vss.visao.processador import ProcessadorVisao, ResultadoVisao
+
+log = logging.getLogger("vss.fontes.visao")
 
 
 class FonteComVisao(Fonte):
@@ -19,11 +23,20 @@ class FonteComVisao(Fonte):
 
     ``textos_extra`` aparece no overlay e ``ultima_tecla`` guarda a tecla do
     último quadro, para ferramentas como ``ferramentas.medir_bola``.
+
+    Com ``troca_estado=True`` (usado pelo ``main.py``), as teclas ``p``, ``j``
+    e Enter trocam o estado do jogo (``vss.jogo.SeletorEstadoJogo``). O estado
+    começa em PARADO. Nenhuma tecla gera movimento. Sem a janela de overlay não
+    há teclas e o estado fica em PARADO.
     """
 
-    def __init__(self, geral: ConfigGeral, robos: dict[int, ConfigRobo] | None = None) -> None:
+    def __init__(
+        self, geral: ConfigGeral, robos: dict[int, ConfigRobo] | None = None,
+        troca_estado: bool = False,
+    ) -> None:
         self.geral = geral
         self.robos = robos or {}
+        self.seletor_estado: SeletorEstadoJogo | None = SeletorEstadoJogo() if troca_estado else None
         self.processador: ProcessadorVisao | None = None
         self.janela: JanelaVisao | None = None
         self.textos_extra: list[str] = []
@@ -42,6 +55,11 @@ class FonteComVisao(Fonte):
         )
         if v.mostrar_overlay:
             self.janela = JanelaVisao(calib, self.processador.detector.roi)
+        elif self.seletor_estado is not None:
+            log.warning(
+                "visao.mostrar_overlay está desligado: sem a janela não há teclas, "
+                "então o estado do jogo fica em PARADO e os robôs não se movem"
+            )
 
     def _processar(
         self, quadro: np.ndarray, t: float, t_captura: float | None, textos: list[str]
@@ -64,10 +82,15 @@ class FonteComVisao(Fonte):
             if self.processador.motivo_sem_robos:
                 info.append(f"robos desligados: {self.processador.motivo_sem_robos}")
             info += self.textos_extra
+            if self.seletor_estado is not None:
+                info.append(self.seletor_estado.texto(t))
             if not self.janela.mostrar(quadro, r, info):
                 return None
             self.ultima_tecla = self.janela.ultima_tecla
-        return EstadoMundo(t=t, bola=r.bola, aliados=r.aliados, adversarios=r.adversarios, estado_jogo=EstadoJogo())
+            if self.seletor_estado is not None:
+                self.seletor_estado.processar_tecla(self.ultima_tecla, t)
+        estado_jogo = self.seletor_estado.estado if self.seletor_estado is not None else EstadoJogo()
+        return EstadoMundo(t=t, bola=r.bola, aliados=r.aliados, adversarios=r.adversarios, estado_jogo=estado_jogo)
 
     def fechar(self) -> None:
         if self.janela is not None:
